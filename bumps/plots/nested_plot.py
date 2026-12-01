@@ -66,21 +66,43 @@ def nested_plot(stats: NestedStats, max_points: Optional[int] = None) -> dict:
         hovermode="x unified",
         xaxis=dict(title={"text": "Iteration"}, anchor="y3", **AXIS_STYLE),
         yaxis=axis("ln Z", [0.70, 1.0], range=[stats.logz[-1] - LOGZ_WINDOW, top]),
-        yaxis2=axis("ln X", [0.35, 0.65]),
+        yaxis2=axis("ln(remaining prior volume)", [0.35, 0.65]),
         yaxis3=axis("ESS", [0.0, 0.30]),
         shapes=[target],
     )
     return {"data": traces, "layout": layout}
 
 
-def nested_table(stats: NestedStats) -> list[tuple[str, str]]:
+def logz_str(stats: NestedStats) -> str:
+    """Return the current ln Z ± σ as text."""
+    return f"{stats.logz[-1]:.3f} ± {stats.logzerr[-1]:.3f}"
+
+
+TOOLTIPS = {
+    "Phase": "The current stage of the nested sampler run.",
+    "ln Z": "The current estimated log-evidence (marginal likelihood).",
+    "ESS": "The number of effective samples for estimating posterior distributions.",
+    "ln X": "The log of the remaining unexplored volume of the prior distributions.",
+    "Information H": "The current estimated information (how much the data has changed the prior).",
+    "Live points": "The number of live points used in the nested sampler run.",
+    "Iterations": "The number of iterations performed so far.",
+    "Likelihood calls": "The number of likelihood evaluations so far.",
+    "Remaining Δln Z": "The remaining estimated ln Z in the unexplored prior volume.",
+    "Stopping value (stops at ≤ 1)": "A stopping value weighted by the `pfrac` parameter between the ESS and σ(ln Z) values.",
+    "Stopping value from ESS": "Target ESS divided by current ESS.",
+    "Stopping value from σ(ln Z)": "Uncertainty in ln Z divided by the evidence threshold.",
+}
+"""Tooltip for each row of :func:`nested_table`, keyed by label."""
+
+
+def nested_table(stats: NestedStats) -> list[tuple[str, str, str]]:
     """
-    Return *(label, value)* rows describing the current state of the run.
+    Return *(label, value, tooltip)* rows describing the current state of the run.
     """
     phase = {"initial": "Initial run", "batch": f"Batch {stats.batch}", "done": "Done"}[stats.phase]
     rows = [
         ("Phase", phase),
-        ("ln Z", f"{stats.logz[-1]:.3f} ± {stats.logzerr[-1]:.3f}"),
+        ("ln Z", logz_str(stats)),
         ("ESS", f"{stats.ess[-1]:.0f} / {stats.n_effective_target}"),
         ("ln X", f"{stats.logvol[-1]:.3f}"),
         ("Information H", f"{stats.information:.3f} nats"),
@@ -93,10 +115,10 @@ def nested_table(stats: NestedStats) -> list[tuple[str, str]]:
     if stats.stop is not None:
         rows += [
             ("Stopping value (stops at ≤ 1)", f"{stats.stop:.3g}"),
-            ("· from ESS", f"{stats.stop_post:.3g}"),
-            ("· from σ(ln Z)", f"{stats.stop_evid:.3g}"),
+            ("Stopping value from ESS", f"{stats.stop_post:.3g}"),
+            ("Stopping value from σ(ln Z)", f"{stats.stop_evid:.3g}"),
         ]
-    return rows
+    return [(label, value, TOOLTIPS[label]) for label, value in rows]
 
 
 def _example_stats(**kw) -> NestedStats:
@@ -129,14 +151,15 @@ def test_nested_plot():
 
 
 def test_nested_table():
-    batch = dict(nested_table(_example_stats()))
+    def table(stats):
+        return {label: value for label, value, _ in nested_table(stats)}
+
+    batch = table(_example_stats())
     assert batch["Phase"] == "Batch 2"
     assert batch["ln Z"] == "-8.000 ± 0.100"
     assert batch["Stopping value (stops at ≤ 1)"] == "10"
     assert "Remaining Δln Z" not in batch
 
-    initial = dict(
-        nested_table(_example_stats(phase="initial", delta_logz=0.5, stop_post=None, stop_evid=None, stop=None))
-    )
+    initial = table(_example_stats(phase="initial", delta_logz=0.5, stop_post=None, stop_evid=None, stop=None))
     assert initial["Remaining Δln Z"] == "0.5 / 0.01"
     assert "Stopping value (stops at ≤ 1)" not in initial

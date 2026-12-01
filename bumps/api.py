@@ -82,7 +82,7 @@ from .plots.convergence_plot import convergence_plot
 from .plots.custom_plot import process_custom_plot, CustomWebviewPlot
 from .plots.corrplot import Corr2d
 from .plots.nested_trace_plot import plot_nested_trace
-from .plots.nested_plot import nested_plot, nested_table
+from .plots.nested_plot import logz_str, nested_plot, nested_table
 
 
 # CRUFT: os.listdrives requires python 3.12 (and only exists on windows)
@@ -1016,6 +1016,9 @@ async def get_data_plot(model_indices: Optional[List[int]] = None):
         else:
             text = f"χ² = {overall_chisq_str}"
             title = f"{model.name}"
+        nested_stats = state.fitting.nested_stats if state.fitting is not None else None
+        if nested_stats is not None:
+            text += f"; ln Z = {logz_str(nested_stats)}"
         if hasattr(model, "plotly"):
             return _get_data_plot_plotly(model, title=title, chisq=text)
         elif hasattr(model, "plot"):

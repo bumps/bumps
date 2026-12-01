@@ -7,7 +7,7 @@ import { setupDrawLoop } from "../setupDrawLoop";
 
 const title = "Nested Sampling";
 const plot_div = ref<HTMLDivElement>();
-const table = ref<[string, string][]>([]);
+const table = ref<[string, string, string][]>([]);
 
 const props = defineProps<{
   socket: AsyncSocket;
@@ -15,7 +15,7 @@ const props = defineProps<{
 
 interface NestedPlotData {
   plotdata: Plotly.PlotlyDataLayoutConfig;
-  table: [string, string][];
+  table: [string, string, string][];
 }
 
 setupDrawLoop("updated_nested", props.socket, fetch_and_draw, title);
@@ -43,7 +43,12 @@ async function fetch_and_draw() {
 <template>
   <div class="container d-flex flex-grow-1 flex-column">
     <dl class="stats px-2 pt-2 mb-0">
-      <div v-for="[label, value] in table" :key="label">
+      <div
+        v-for="[label, value, tooltip] in table"
+        :key="label"
+        :class="{ key: label === 'ln Z' }"
+        :title="tooltip"
+      >
         <dt>{{ label }}</dt>
         <dd>{{ value }}</dd>
       </div>
@@ -70,5 +75,9 @@ async function fetch_and_draw() {
 .stats dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.stats .key > * {
+  font-weight: bold;
+  color: var(--bs-body-color);
 }
 </style>
