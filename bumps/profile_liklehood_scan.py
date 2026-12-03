@@ -27,7 +27,7 @@ import warnings
 from typing import Callable, Optional, Sequence, Any
 
 import numpy as np
-from scipy.optimize import minimize
+from scipy.optimize import minimize, least_squares
 
 
 class ProfileLiklehoodScanner:
@@ -84,7 +84,7 @@ class ProfileLiklehoodScanner:
         self.min_bound = float(min_bound)
         self.max_bound = float(max_bound)
         self.optimizer_method = optimizer_method
-        self.optimizer_options = dict(
+        self.optimizer_options = (
             optimizer_options if optimizer_options is not None else {"maxiter": 2000, "ftol": 1e-10}
         )
         self.require_optimizer_success = bool(require_optimizer_success)
@@ -185,6 +185,7 @@ class ProfileLiklehoodScanner:
             raise ValueError("The parameter vector must be one-dimensional.")
         expected = len(getattr(self.problem, "getp")())
         if vector.size != expected:
+            print(f"set pars {params=}")
             raise ValueError(f"Parameter vector has length {vector.size}; expected {expected}.")
         setter = getattr(self.problem, "setp", None)
         if not callable(setter):
@@ -245,8 +246,16 @@ class ProfileLiklehoodScanner:
         value = float(self.problem.nllf())
         return value if np.isfinite(value) else np.inf
 
+    def _residuals(self, params: Sequence[float]) -> Sequence[float]:
+        self._set_problem_params(params)
+        value = self.problem.residuals()
+        return value
+
     def _profile_at(
-        self, target_value: float, start_params: np.ndarray
+        self,
+        target_value: float,
+        start_params: np.ndarray,
+        debug: bool = False,
     ) -> tuple[float, np.ndarray, Optional[dict[str, Any]]]:
         """Fix target parameter and minimize nllf over all nuisance parameters."""
         fixed = np.asarray(start_params, dtype=float).copy()
@@ -266,19 +275,37 @@ class ProfileLiklehoodScanner:
         x0 = np.minimum(x0, hi)
         nuisance_bounds = list(zip(lo.tolist(), hi.tolist()))
 
-        def objective(x: np.ndarray) -> float:
-            trial = fixed.copy()
-            trial[self.nuisance_indices] = x
-            return self._nllf(trial)
-
         try:
-            fit = minimize(
-                objective,
-                x0,
-                method=self.optimizer_method,
-                bounds=nuisance_bounds,
-                options=self.optimizer_options.copy(),
-            )
+            if self.optimizer_method == "least_squares":
+
+                def objective(x: np.ndarray) -> float:
+                    trial = fixed.copy()
+                    trial[self.nuisance_indices] = x
+                    return self._residuals(trial)
+
+                low, high = zip(*nuisance_bounds)
+
+                fit = least_squares(
+                    objective,
+                    x0,
+                    bounds=(low, high),
+                    **self.optimizer_options,
+                )
+                fit.fun = 0.5 * np.sum(fit.fun**2)
+            else:
+
+                def objective(x: np.ndarray) -> float:
+                    trial = fixed.copy()
+                    trial[self.nuisance_indices] = x
+                    return self._nllf(trial)
+
+                fit = minimize(
+                    objective,
+                    x0,
+                    method=self.optimizer_method,
+                    bounds=nuisance_bounds,
+                    options=self.optimizer_options.copy(),
+                )
         except Exception as exc:
             raise RuntimeError(
                 f"SciPy optimization failed at {self.target_param_name}={target_value:g}: {exc}"
@@ -300,7 +327,7 @@ class ProfileLiklehoodScanner:
                 f"Nuisance-parameter optimization at {self.target_param_name}={target_value:g} "
                 f"reported failure: {fit.message}"
             )
-            if self.require_optimizer_success:
+            if self.require_optimizer_success and not debug:
                 raise RuntimeError(message)
             warnings.warn(message, RuntimeWarning)
 
@@ -321,6 +348,7 @@ class ProfileLiklehoodScanner:
         max_step_fraction: float = 0.0005,
         initial_step_fraction: float = 1e-5,
         threshold: float = 4.0,
+        debug: bool = False,
     ) -> list[tuple[float, float]]:
         """Scan both sides of the best value and re-fit nuisance parameters.
 
@@ -356,7 +384,7 @@ class ProfileLiklehoodScanner:
         self.direction_diagnostics = {}
 
         try:
-            base_stat, base_params, _ = self._profile_at(self.best_val, original_params)
+            base_stat, base_params, _ = self._profile_at(self.best_val, original_params, debug)
             self.start_nllf = 0.5 * base_stat
             self.start_stat = float(base_stat)
             self._best_profile_params = base_params.copy()
@@ -382,15 +410,18 @@ class ProfileLiklehoodScanner:
                         reached_limit = True
                         break
 
-                    stat, optimized, _ = self._profile_at(candidate, warm_start)
+                    stat, optimized, _ = self._profile_at(candidate, warm_start, debug)
                     q = float(stat - base_stat)
                     if q < -1e-6:
-                        raise RuntimeError(
+                        msg = (
                             f"The scan found at {self.target_param_name}={candidate:g} "
                             f"a lower Bumps nllf value than at the supplied best-fit value "
                             f"(Delta q={q:.4g}). Please re-optimize the fit first "
                             "and pass the resulting fit solution to the scanner."
                         )
+                        if not debug:
+                            raise RuntimeError(msg)
+                        warnings.warn(msg)
                     if q < 0.0:
                         q = 0.0
                         stat = base_stat
