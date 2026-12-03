@@ -4,46 +4,52 @@ import type { AsyncSocket } from "../asyncSocket.ts";
 
 // type PanelComponent = DefineComponent<{socket: Socket, visible: boolean}, any>;
 
-const tabTriggers = ref<HTMLAnchorElement[]>([]);
+const _tabTriggers = ref<HTMLButtonElement[]>([]);
 
 const props = defineProps<{
   socket: AsyncSocket;
   panels: { title: string; component: unknown; show?: () => boolean }[];
-  startPanel: number;
+  defaultPanel: number;
   hideTabs?: boolean;
 }>();
 
-const activePanel = ref(props.startPanel);
+// bound to app state so the selection survives this container being recreated
+const activePanel = defineModel<number>("activePanel", { required: true });
 
 function setActive(index: number) {
   activePanel.value = index;
 }
 
 // watch for changes to panel.show() and update the tabs
+// (immediate, since the remembered panel may have been hidden while this container was unmounted)
 watch(
   () => props.panels.map((p) => p.show?.()),
   (newValue) => {
     if (newValue[activePanel.value] === false) {
-      // revert to startPanel if the active panel is hidden
-      activePanel.value = props.startPanel;
+      // revert to defaultPanel if the active panel is hidden
+      activePanel.value = props.defaultPanel;
     }
   },
+  { immediate: true }
 );
 </script>
 
 <template>
-  <ul v-if="!hideTabs" class="nav nav-tabs">
-    <li v-for="(panel, index) in props.panels" :key="index" class="nav-item">
-      <a
+  <div v-if="!hideTabs" class="nav nav-tabs" role="tablist">
+    <template v-for="(panel, index) in props.panels" :key="index">
+      <button
         v-if="panel?.show?.() ?? true"
         ref="tabTriggers"
-        :class="{ 'nav-link': true, active: index == activePanel }"
-        href="#"
-        @click.prevent="setActive(index)"
-        >{{ panels[index]?.title }}</a
+        type="button"
+        role="tab"
+        :class="{ 'nav-link': true, active: index === activePanel }"
+        :aria-selected="index === activePanel"
+        @click="setActive(index)"
       >
-    </li>
-  </ul>
+        {{ panels[index]?.title }}
+      </button>
+    </template>
+  </div>
   <div class="tab-content d-flex flex-column flex-grow-1 overflow-auto">
     <KeepAlive>
       <component :is="panels[activePanel]?.component" :socket="props.socket"></component>
@@ -57,7 +63,7 @@ watch(
 }
 
 .tab-content {
-  display: flex !important;
+  display: flex;
   flex-grow: 1;
   flex-shrink: 0;
   flex-basis: 200px;

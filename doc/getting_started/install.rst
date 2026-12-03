@@ -166,8 +166,10 @@ Next is an environment cell where you import your packages::
 
 To start webview, use the following code cell::
 
-    # Start the server and display webview
+    # Start the server and display webview. This prints a link
+    # to webview that you can open in your browser.
     await bp.start_bumps()
+    # To open webview within the notebook uncomment the next line.
     bp.display_bumps()
 
 In a different cell you can define a problem and load it into webview. For example::
@@ -188,6 +190,12 @@ In a different cell you can define a problem and load it into webview. For examp
 
     # Send the model to webview
     problem = bp.FitProblem([M])
+    await bp.set_problem(problem)
+
+There are some tutorial examples in the bp.examples_path() directory::
+
+    # Load or define a problem
+    problem = bp.load_problem(bp.examples_path() / "curvefit" / "curve.py")
     await bp.set_problem(problem)
 
 Fast Stepper for DREAM on MPI

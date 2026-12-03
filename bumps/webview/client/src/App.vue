@@ -2,6 +2,7 @@
 import { computed, ref, toRaw } from "vue";
 import {
   active_layout,
+  activePanels,
   addNotification,
   autoupdate_state,
   cancelNotification,
@@ -11,13 +12,12 @@ import {
   disconnected,
   file_menu_items,
   fileBrowser,
-  FileBrowserSettings,
   fitOptions,
   LAYOUTS,
   notifications,
   shared_state,
   socket as socket_ref,
-  startPanel,
+  type FileBrowserSettings,
   type FitSetting,
 } from "./app_state";
 import Gear from "./assets/gear.svg?component";
@@ -51,13 +51,14 @@ function setDarkTheme(prefersDark: boolean) {
 prefersDarkMediaQueryList.addEventListener("change", (e) => setDarkTheme(e.matches));
 setDarkTheme(prefersDarkMediaQueryList.matches);
 
-if (props.singlePanel) {
+const singlePanelTitle = props.singlePanel?.toLowerCase();
+if (singlePanelTitle) {
   active_layout.value = "full";
-  const panel_index = props.panels.findIndex(({ title }) => title.toLowerCase() === props?.singlePanel?.toLowerCase());
+  const panel_index = props.panels.findIndex(({ title }) => title.toLowerCase() === singlePanelTitle);
   if (panel_index > -1) {
-    startPanel.value[0] = panel_index;
+    activePanels.value[0] = panel_index;
   } else {
-    console.error(`Panel ${props?.singlePanel} not found`);
+    console.error(`Panel ${props.singlePanel} not found`);
   }
 }
 
@@ -138,7 +139,7 @@ async function saveFileAs() {
   if (fileBrowser.value) {
     const { extension } = (await socket.asyncEmit("get_serializer")) as { extension: string };
     const filename_in = shared_state.model_file?.filename ?? "";
-    const new_filename = `${filename_in.replace(/(\.[^\.]+)$/, "")}.${extension}`;
+    const new_filename = `${filename_in.replace(/(\.[^.]+)$/, "")}.${extension}`;
     const settings: FileBrowserSettings = {
       title: "Save Problem",
       callback: async (pathlist, filename) => {
@@ -174,7 +175,7 @@ async function saveFile(override?: { pathlist: string[]; filename: string }) {
           await socket.asyncEmit("save_problem_file", pathlist, filename, overwrite);
         }
       }
-    },
+    }
   );
 }
 
@@ -220,7 +221,7 @@ async function saveParameters() {
                 await socket.asyncEmit("save_parameters", pathlist, filename, overwrite);
               }
             }
-          },
+          }
         );
       },
       show_name_input: true,
@@ -257,6 +258,24 @@ async function quit() {
 
 const model_not_loaded = computed(() => shared_state.model_file == null);
 
+// Panes are rendered from this table (rather than one v-if block per layout) so that
+// switching layouts patches the classes in place and keeps the existing panes alive.
+const LAYOUT_CLASSES: Record<(typeof LAYOUTS)[number], { outer: string; panes: string[] }> = {
+  "left-right": {
+    outer: "row overflow-hidden",
+    panes: ["col d-flex flex-column mh-100 border-end border-success border-3", "col d-flex flex-column mh-100"],
+  },
+  "top-bottom": {
+    outer: "d-flex flex-column",
+    panes: ["d-flex flex-column flex-grow-1 overflow-y-scroll", "d-flex flex-column flex-grow-1"],
+  },
+  full: {
+    outer: "row overflow-hidden",
+    panes: ["col d-flex flex-column mh-100"],
+  },
+};
+const layout = computed(() => LAYOUT_CLASSES[active_layout.value]);
+
 file_menu_items.value = [
   { text: "Load Problem", action: selectOpenFile },
   { text: "Save Parameters", action: saveParameters, disabled: model_not_loaded },
@@ -275,7 +294,7 @@ file_menu_items.value = [
     <nav v-if="singlePanel === null" class="navbar navbar-expand-sm bg-dark navbar-dark">
       <div class="container-fluid">
         <div class="navbar-brand">
-          <img src="./assets/bumps-icon_256x256x32.png" alt="" height="24" class="d-inline-block align-text-middle" />
+          <img src="./assets/bumps-icon_256x256x32.png" alt="" height="24" class="d-inline-block align-text-middle">
           {{ name ?? "Bumps" }}
         </div>
         <button
@@ -292,8 +311,9 @@ file_menu_items.value = [
           <ul class="navbar-nav me-auto mb-2 mb-lg-0">
             <DropDown v-slot="{ hide }" title="File">
               <li v-for="menu_item of file_menu_items" :key="menu_item.text" :title="menu_item.help">
-                <hr v-if="menu_item.text === '---'" class="dropdown-divider" />
+                <hr v-if="menu_item.text === '---'" class="dropdown-divider">
                 <button
+                  type="button"
                   v-else
                   class="btn btn-link dropdown-item"
                   :disabled="menu_item.disabled?.value ?? false"
@@ -310,6 +330,7 @@ file_menu_items.value = [
             <DropDown v-slot="{ hide }" title="Layout">
               <li v-for="layout in LAYOUTS" :key="layout" :class="{ layout: true, active: active_layout === layout }">
                 <button
+                  type="button"
                   class="btn btn-link dropdown-item"
                   :class="{ layout: true, active: active_layout === layout }"
                   @click="
@@ -339,16 +360,14 @@ file_menu_items.value = [
                       aria-valuemin="0"
                       :aria-valuemax="shared_state.active_fit?.num_steps ?? 100"
                       :style="{
-                        width:
-                          (
-                            ((shared_state.active_fit?.step ?? 0) * 100) /
-                            (shared_state.active_fit?.num_steps ?? 1)
-                          ).toFixed(1) + '%',
+                        width: `${(
+                          ((shared_state.active_fit?.step ?? 0) * 100) / (shared_state.active_fit?.num_steps ?? 1)
+                        ).toFixed(1)}%`,
                       }"
                     ></div>
                   </div>
                 </div>
-                <button class="btn btn-danger btn-sm" @click="stopFit">Stop</button>
+                <button type="button" class="btn btn-danger btn-sm" @click="stopFit">Stop</button>
               </div>
               <div v-else class="badge bg-secondary p-1">
                 <div class="align-middle pt-2 pb-1 px-1 d-inline-block">
@@ -357,11 +376,11 @@ file_menu_items.value = [
                     <div class="mt-1" style="height: 3px"></div>
                   </span>
                 </div>
-                <button class="btn btn-light btn-sm me-2" @click="openFitOptions">
+                <button type="button" class="btn btn-light btn-sm me-2" @click="openFitOptions">
                   {{ shared_state.selected_fitter ?? default_fitter }}
                   <Gear />
                 </button>
-                <button class="btn btn-success btn-sm" @click="startFit">Start</button>
+                <button type="button" class="btn btn-success btn-sm" @click="startFit">Start</button>
               </div>
             </h4>
           </div>
@@ -369,29 +388,14 @@ file_menu_items.value = [
         <ThemeToggle />
       </div>
     </nav>
-    <div v-if="active_layout === 'left-right'" class="flex-grow-1 row overflow-hidden">
-      <div class="col d-flex flex-column mh-100 border-end border-success border-3">
-        <PanelTabContainer :panels="panels" :socket="socket" :start-panel="startPanel[0]" />
-      </div>
-      <div class="col d-flex flex-column mh-100">
-        <PanelTabContainer :panels="panels" :socket="socket" :start-panel="startPanel[1]" />
-      </div>
-    </div>
-    <div v-if="active_layout === 'top-bottom'" class="flex-grow-1 d-flex flex-column">
-      <div class="d-flex flex-column flex-grow-1" style="overflow-y: scroll">
-        <PanelTabContainer :panels="panels" :socket="socket" :start-panel="startPanel[0]" />
-      </div>
-      <div class="d-flex flex-column flex-grow-1">
-        <PanelTabContainer :panels="panels" :socket="socket" :start-panel="startPanel[1]" />
-      </div>
-    </div>
-    <div v-if="active_layout === 'full'" class="flex-grow-1 row overflow-hidden">
-      <div class="col d-flex flex-column mh-100">
+    <div class="flex-grow-1" :class="layout.outer">
+      <div v-for="(paneClass, pane) in layout.panes" :key="pane" :class="paneClass">
         <PanelTabContainer
+          v-model:active-panel="activePanels[pane]"
           :panels="panels"
           :socket="socket"
-          :start-panel="startPanel[0]"
-          :hide-tabs="singlePanel !== null"
+          :default-panel="pane"
+          :hide-tabs="!!singlePanel"
         />
       </div>
     </div>

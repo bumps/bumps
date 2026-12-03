@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import VueJsonPretty from "vue-json-pretty";
 import { getDiff } from "json-difference";
+import VueJsonPretty from "vue-json-pretty";
 import type { AsyncSocket } from "../asyncSocket.ts";
 import { setupDrawLoop } from "../setupDrawLoop";
 import "vue-json-pretty/lib/styles.css";
@@ -11,7 +11,7 @@ import "vue-json-pretty/lib/styles.css";
 // from https://github.com/microsoft/TypeScript/issues/1897#issuecomment-1228063688
 type json = string | number | boolean | null | json[] | { [key: string]: json };
 
-/** @ts-ignore: intentionally infinite type recursion */
+/** @ts-expect-error: intentionally infinite type recursion */
 const modelJson = ref<json>({});
 
 const props = defineProps<{
@@ -87,5 +87,5 @@ function resolve_diffpath(obj: Record<number | string, any>, diffpath: string) {
 </script>
 
 <template>
-  <vue-json-pretty :data="modelJson" :deep="1" :show-length="true" />
+  <VueJsonPretty :data="modelJson" :deep="1" :show-length="true" />
 </template>

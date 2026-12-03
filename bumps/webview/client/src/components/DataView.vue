@@ -55,6 +55,8 @@ async function fetch_and_draw() {
     await Plotly.react(plot_div.value as HTMLDivElement, [...data], layout, config);
   } else if (fig_type === "mpld3") {
     let mpld3_data = plotdata as { width: number; height: number };
+    // panel was switched away while fetching; it redraws when reactivated
+    if (!plot_div.value?.isConnected) return;
     mpld3_data.width = Math.round(plot_div.value?.clientWidth ?? 640) - 16;
     mpld3_data.height = Math.round(plot_div.value?.clientHeight ?? 480) - 16;
     mpld3.draw_figure(plot_div_id.value, mpld3_data, false, true);
@@ -84,13 +86,7 @@ function changeModel() {
   <div class="container d-flex flex-column flex-grow-1">
     <div class="form-check">
       <label class="form-check-label pe-2" for="multiple">Show multiple</label>
-      <input
-        id="multiple"
-        v-model="show_multiple"
-        class="form-check-input"
-        type="checkbox"
-        @change="toggle_multiple()"
-      />
+      <input id="multiple" v-model="show_multiple" class="form-check-input" type="checkbox" @change="toggle_multiple()">
     </div>
     <label for="model-select">Models:</label>
     <select v-if="show_multiple" id="multi-model-select" v-model="current_models" multiple @change="changeModel()">
