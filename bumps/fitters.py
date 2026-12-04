@@ -1102,6 +1102,7 @@ class DreamFit(FitBase):
         steps = int(np.ceil((steps - 1) / DE_steps)) * DE_steps + 1  # round up to multiple of DE_steps
         return steps
 
+
 class NestedSamplerFit(FitBase):
     """
     A nested sampler fitter.
@@ -1109,17 +1110,20 @@ class NestedSamplerFit(FitBase):
     The *pop* option sets the number of live points. In its relative form it is
     limited below by :attr:`MIN_POP`; a negative *pop* is used as given.
     """
+
     name = "Nested Sampling"
     id = "ns"
     # lower bound for relative population so we get decent posteriors on small problems
     MIN_POP = 500
-    settings = [("steps", 20000),
-                ("pop", 100),
-                ("dlogz", 0.01),
-                ("pfrac", 0.0),
-                ("n_effective", 10000),
-                ("bound_method", "multi"),
-                ("sample_method", "auto")]
+    settings = [
+        ("steps", 20000),
+        ("pop", 100),
+        ("dlogz", 0.01),
+        ("pfrac", 0.0),
+        ("n_effective", 10000),
+        ("bound_method", "multi"),
+        ("sample_method", "auto"),
+    ]
 
     def __init__(self, problem):
         self.problem = problem
@@ -1327,7 +1331,7 @@ class NestedSamplerFit(FitBase):
         """
         # because we sample from the prior distribution, we only use the model likelihood
         # in the sampler - so we need to re-add the parameter and constraints prior to
-        # get the complete objective function 
+        # get the complete objective function
         samples = self.results.samples
         # the sampling likelihood is -model_nllf. Keep it separate from the
         # prior so that the prior is not counted twice.
@@ -1414,6 +1418,7 @@ class NestedSamplerFit(FitBase):
         # sampler wraps up by yielding the remaining live points one at a
         # time, followed by a final iteration
         return start + options["steps"] + nlive + 1
+
 
 class Resampler(FitBase):
     # TODO: why isn't cli.resynth using this?
@@ -2436,7 +2441,7 @@ def test_fitters(subtests):
     expected_value = [1.106e-1, 1.970]
     expected_error = [5.799e-2, 2.055e-2]
     # Nested sampling returns the best *sampled* point rather than an optimum
-    # so it is a little away from the true minimum; 
+    # so it is a little away from the true minimum;
     # Relative to the intercept (0.11 +/- 0.06) that is a few parts in 1000,
     # so it needs a looser tolerance on the values than the optimizers do.
     fitter_tols = {"ns": 1e-2}

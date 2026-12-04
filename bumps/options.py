@@ -394,7 +394,12 @@ Setting(
 )
 
 # Nested sampling
-Setting("dlogz", "Evidence tolerance", float, "Target remaining log-evidence; when the estimated remaining evidence is below this, stop.")
+Setting(
+    "dlogz",
+    "Evidence tolerance",
+    float,
+    "Target remaining log-evidence; when the estimated remaining evidence is below this, stop.",
+)
 Setting(
     "pfrac",
     "Posterior/evidence weight",
@@ -412,20 +417,29 @@ Setting(
     """\
     Target effective sample size (ESS) for the posterior distributions.""",
 )
-Setting("bound_method", "Bounding method", list("none single multi balls cubes".split()),
-        "How likelihood contours of live points should be bounded.\n"
-        "  none: sample from the entire unit hypercube.\n"
-        "  single: use a single bounding ellipsoid (Ellipsoidal nested sampling).\n"
-        "  multi: use multiple bounding ellipsoids (MultiNest).\n"
-        "  balls: use overlapping balls centred on each point. (RadFriends)\n"
-        "  cubes: use overlapping cubes centred on each point. (SupFriends)")
-Setting("sample_method", "Sampling method", list("auto unif rwalk slice rslice".split()),
-        "How new live points should be chosen.\n"
-        "  auto: automatically choose based on problem dimensions.\n"
-        "  unif: uniform sampling on the provided bounds.\n"
-        "  rwalk: random walk away from a current live point (Skilling's method).\n"
-        "  slice: multivariate slice sampling away from a current live point (PolyChord).\n"
-        "  rslice: random slice sampling away from a current live point.")
+Setting(
+    "bound_method",
+    "Bounding method",
+    list("none single multi balls cubes".split()),
+    "How likelihood contours of live points should be bounded.\n"
+    "  none: sample from the entire unit hypercube.\n"
+    "  single: use a single bounding ellipsoid (Ellipsoidal nested sampling).\n"
+    "  multi: use multiple bounding ellipsoids (MultiNest).\n"
+    "  balls: use overlapping balls centred on each point. (RadFriends)\n"
+    "  cubes: use overlapping cubes centred on each point. (SupFriends)",
+)
+Setting(
+    "sample_method",
+    "Sampling method",
+    list("auto unif rwalk slice rslice".split()),
+    "How new live points should be chosen.\n"
+    "  auto: automatically choose based on problem dimensions.\n"
+    "  unif: uniform sampling on the provided bounds.\n"
+    "  rwalk: random walk away from a current live point (Skilling's method).\n"
+    "  slice: multivariate slice sampling away from a current live point (PolyChord).\n"
+    "  rslice: random slice sampling away from a current live point.",
+)
+
 
 def lookup_fitter(fitter_id: str) -> FitBase:
     """
