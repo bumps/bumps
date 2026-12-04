@@ -404,7 +404,7 @@ file_menu_items.value = [
   <FileBrowser ref="fileBrowser" :socket="socket" />
   <ServerShutdown :disconnected="disconnected" />
   <ServerStartup :socket="socket" />
-  <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 11">
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 11;">
     <div
       v-for="notification in notifications"
       :key="notification.id"
