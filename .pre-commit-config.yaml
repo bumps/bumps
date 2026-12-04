@@ -1,6 +1,6 @@
 repos:
   - repo: https://github.com/biomejs/pre-commit
-    rev: v2.6.5
+    rev: v2.6.9
     hooks:
       - id: biome-format
         files: \.(vue|js|ts|mjs|tsx|jsx|json)$
