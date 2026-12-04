@@ -80,8 +80,8 @@ async def run(client: bp.BumpsClient):
     has_prior = False
 
     for i in range(N_ITERATIONS):
-        print(f"\n{'='*60}")
-        print(f"Iteration {i+1}/{N_ITERATIONS}")
+        print(f"\n{'=' * 60}")
+        print(f"Iteration {i + 1}/{N_ITERATIONS}")
 
         # Add one new data point drawn from the true Gaussian + noise
         x_new = rng.uniform(-3.0, 3.0)
@@ -101,7 +101,7 @@ async def run(client: bp.BumpsClient):
             await client.set_serialized_problem(
                 serialized,  # serialized: str
                 True,  # new_model: bool
-                f"iter_{i+1}",  # name: str
+                f"iter_{i + 1}",  # name: str
                 "dataclass",  # method: str
             )
             await client.start_fit_thread("dream", dream_options, False)
@@ -110,7 +110,7 @@ async def run(client: bp.BumpsClient):
             # ── warm start ────────────────────────────────────────────────────
             print("  warm start: prepare_warm_start -> start_fit_thread(resume=True)")
             print("calling update_serialized")
-            await client.update_serialized_problem(serialized, "dataclass", f"iter_{i+1}")
+            await client.update_serialized_problem(serialized, "dataclass", f"iter_{i + 1}")
             await client.start_fit_thread("dream", dream_options, True)
 
         await client.wait_for_fit(timeout=FIT_SECONDS)
@@ -121,7 +121,7 @@ async def run(client: bp.BumpsClient):
         if isinstance(params, list):
             for p in params:
                 if isinstance(p, dict):
-                    print(f"  {p['name']} = {p['value_str']}  [{p.get('min_str','?')}, {p.get('max_str','?')}]")
+                    print(f"  {p['name']} = {p['value_str']}  [{p.get('min_str', '?')}, {p.get('max_str', '?')}]")
 
 
 async def main():
