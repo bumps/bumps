@@ -352,7 +352,7 @@ file_menu_items.value = [
                     >Fitting: {{ shared_state.active_fit?.fitter_id }} step {{ shared_state.active_fit?.step }} of
                     {{ shared_state.active_fit?.num_steps }}, chisq={{ shared_state.active_fit?.chisq }}</span
                   >
-                  <div class="progress mt-1" style="height: 3px">
+                  <div class="progress mt-1" style="height: 3px;">
                     <div
                       class="progress-bar"
                       role="progressbar"
@@ -373,7 +373,7 @@ file_menu_items.value = [
                 <div class="align-middle pt-2 pb-1 px-1 d-inline-block">
                   <span
                     >Fitting:
-                    <div class="mt-1" style="height: 3px"></div>
+                    <div class="mt-1" style="height: 3px;"></div>
                   </span>
                 </div>
                 <button type="button" class="btn btn-light btn-sm me-2" @click="openFitOptions">
