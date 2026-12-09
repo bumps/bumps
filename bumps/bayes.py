@@ -348,7 +348,7 @@ class Draw:
                 new_labels, new = list(new.keys()), list(new.values())
             new = asarray(new).T.reshape(len(points), -1)
             if new_labels is None:
-                new_labels = state._derived_labels or [f"F{k+1}" for k in range(new.shape[1])]
+                new_labels = state._derived_labels or [f"F{k + 1}" for k in range(new.shape[1])]
             points = np.hstack((points, new))
             self.labels.extend(new_labels)
             self.integers = np.append(self.integers, [False] * new.shape[1])
