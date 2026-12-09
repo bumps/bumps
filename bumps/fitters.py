@@ -1165,7 +1165,7 @@ class NestedSamplerFit(FitBase):
         from dynesty import DynamicNestedSampler
         from dynesty.dynamicsampler import DynamicSamplerStatesEnum, stopping_function, weight_function
 
-        from .nested_sampling import restore_sampler
+        from .nested_sampling import NestedProgress, restore_sampler
 
         options = _fill_defaults(options, self.settings)
         steps = options["steps"]
@@ -1187,6 +1187,12 @@ class NestedSamplerFit(FitBase):
             bound=options["bound_method"],
             sample=options["sample_method"],
         )
+        # NestedMonitor reads the progress from the history, as DreamMonitor does the fit state
+        progress = monitors.history.nested_progress = NestedProgress(
+            self.nested_sampler,
+            dlogz_target=options["dlogz"],
+            n_effective_target=options["n_effective"],
+        )
         if self.state is not None and self.state.labels != self.problem.labels():
             warnings.warn("Can't resume a nested sampling run after the fitted parameters have changed")
         elif self.state is not None:
@@ -1203,10 +1209,11 @@ class NestedSamplerFit(FitBase):
         phase = self.nested_sampler.internal_state
         if not aborted and phase in (DynamicSamplerStatesEnum.INIT, DynamicSamplerStatesEnum.INBASE):
             resume = phase == DynamicSamplerStatesEnum.INBASE
-            for _ in self.nested_sampler.sample_initial(
+            for result in self.nested_sampler.sample_initial(
                 dlogz=options["dlogz"], maxiter=steps, save_bounds=False, resume=resume
             ):
                 niter += 1
+                progress.delta_logz = result.delta_logz
                 self.update(monitors, niter)
                 if monitors.stopping():
                     aborted = True
@@ -1225,11 +1232,14 @@ class NestedSamplerFit(FitBase):
         # sample in batches until the stopping criterion is reached
         # maxiter is per call, so we need to remove iters as we run
         while not aborted and niter < stop:
-            if stopping_function(self.nested_sampler.results, args=stop_args):  # evaluate stop
+            results = self.nested_sampler.results
+            done, progress.stop_values = stopping_function(results, args=stop_args, return_vals=True)
+            if done:
                 if niter == start:
                     monitors.info("# The run already meets the stopping criteria")
                 break
-            logl_bounds = weight_function(self.nested_sampler.results)  # derive bounds
+            progress.phase, progress.batch, progress.delta_logz = "batch", progress.batch + 1, None
+            logl_bounds = weight_function(results)  # derive bounds
             for _ in self.nested_sampler.sample_batch(logl_bounds=logl_bounds, maxiter=stop - niter, save_bounds=False):
                 niter += 1
                 self.update(monitors, niter)
@@ -1248,6 +1258,7 @@ class NestedSamplerFit(FitBase):
         # any completed batches, so it is not updated from the sampler here.
         if not aborted:
             self.results = self.nested_sampler.results
+        progress.phase = "done"
 
         monitors.history.fit_state = self._snapshot()
         x, logp = self.state.best()
