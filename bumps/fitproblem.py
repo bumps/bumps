@@ -843,7 +843,9 @@ class FitProblem(Generic[FitnessType], CovarianceMixin):
         """
         return all(hasattr(f, "residuals") for f in self.models)
 
-    def residuals(self):
+    def residuals(self, pvec: np.ndarray | None = None):
+        if pvec is not None:
+            self.setp(pvec)
         resid = np.hstack([w * f.residuals() for w, f in zip(self.weights, self.models)])
         return resid
 
