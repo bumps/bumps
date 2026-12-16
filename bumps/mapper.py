@@ -33,6 +33,7 @@ from cloudpickle import dumps, loads
 # {{{ http://code.activestate.com/recipes/496767/ (r1)
 # Converted to use ctypes by Paul Kienzle
 
+import numpy as np
 
 PROCESS_ALL_ACCESS = 0x1F0FFF
 
@@ -204,25 +205,68 @@ def _MP_setup():
     # print(f"starting pool worker on {cpu_id()}")
 
 
-def _MP_run_problem(problem_point_tuple):
-    problem_id, point, shared_pickled_problem = problem_point_tuple
-    # problem_id, point, shared_pickled_problem, cpu_usage, lock = problem_point_tuple
-    # with lock: cpu_usage[cpu_id()] += 1
-    if problem_id != MPMapper.problem_id:
-        # print(f"Fetching problem {problem_id} from namespace")
-        MPMapper.problem = loads(shared_pickled_problem[:].tobytes())
-        MPMapper.problem_id = problem_id
-    return MPMapper.problem.nllf(point)
+def _MP_run_chunk(chunk_task):
+    """Evaluate a batch of points in a worker process with cached problem instance."""
+    problem_id, points_chunk, shm_name, nbytes = chunk_task
+
+    if MPMapper._worker_problem_id != problem_id:
+        from multiprocessing import shared_memory
+
+        shm = shared_memory.SharedMemory(name=shm_name, create=False)
+        try:
+            raw_bytes = bytes(shm.buf[:nbytes])
+        finally:
+            shm.close()
+        MPMapper._worker_problem = loads(raw_bytes)
+        MPMapper._worker_problem_id = problem_id
+
+    nllf = MPMapper._worker_problem.nllf
+    return [nllf(p) for p in points_chunk]
 
 
 class MPMapper(BaseMapper):
-    # Note: suprocesses are using the same variables
     pool = None
-    manager = None
+    workers = 0
     problem_id = 0
-    shared_pickled_problem = None
-    problem = None
+    _shm = None
+    _shm_size = 0
+    _worker_problem = None
+    _worker_problem_id = None
     timestamps = []
+
+    @staticmethod
+    def _write_problem_to_shm(pickled_bytes):
+        from multiprocessing import shared_memory
+
+        nbytes = len(pickled_bytes)
+        # Allocate a small positive buffer even if empty so SharedMemory is valid
+        alloc_size = max(nbytes, 1)
+
+        if MPMapper._shm is not None and MPMapper._shm_size >= alloc_size:
+            MPMapper._shm.buf[:nbytes] = pickled_bytes
+            return MPMapper._shm.name, nbytes
+
+        # Close and unlink previous buffer if resizing
+        MPMapper._cleanup_shm()
+        shm = shared_memory.SharedMemory(create=True, size=alloc_size)
+        shm.buf[:nbytes] = pickled_bytes
+        MPMapper._shm = shm
+        MPMapper._shm_size = alloc_size
+        return shm.name, nbytes
+
+    @staticmethod
+    def _cleanup_shm():
+        if MPMapper._shm is not None:
+            try:
+                MPMapper._shm.close()
+            except Exception:
+                pass
+            try:
+                MPMapper._shm.unlink()
+            except Exception:
+                pass
+            MPMapper._shm = None
+            MPMapper._shm_size = 0
 
     @staticmethod
     def start_worker(problem):
@@ -232,63 +276,62 @@ class MPMapper(BaseMapper):
     def start_mapper(problem, modelargs=None, cpus=0):
         import multiprocessing
 
-        # Set up the process pool on the first call.
+        target_workers = pool_size(cpus)
+
+        # Recreate pool if worker count changed
+        if MPMapper.pool is not None and MPMapper.workers != target_workers:
+            MPMapper.pool.terminate()
+            MPMapper.pool.join()
+            MPMapper.pool = None
+            MPMapper.workers = 0
+
         if MPMapper.pool is None:
-            # Create a sync namespace to distribute the problem description.
-            MPMapper.manager = multiprocessing.Manager()
-            # Start the process pool, sending the namespace handle
-            MPMapper.pool = multiprocessing.Pool(pool_size(cpus), _MP_setup)
-            # For verifying that the execution threads can migrate between cpus, accumulate
-            # a histogram of the processor id for each function evaluation.
-            # MPMapper.num_cpus = multiprocessing.cpu_count() # may be more than pool_size
-            # MPMapper.lock = MPMapper.manager.Lock()
-            # MPMapper.cpu_usage = MPMapper.manager.Array('i', [0]*MPMapper.num_cpus)
-            # print("pool created")
+            MPMapper.workers = target_workers
+            MPMapper.pool = multiprocessing.Pool(MPMapper.workers, _MP_setup)
 
-        # Increment the problem number and store the problem in the namespace.
-        # The store action uses pickle to transfer python objects to the
-        # manager process. Since this may fail for lambdas and for functions
-        # defined within the model file, instead use cloudpickle
-        # to pickle the problem before storing.
         MPMapper.problem_id += 1
-        MPMapper.pickled_problem = dumps(problem)
-        MPMapper.shared_pickled_problem = MPMapper.manager.Array("B", MPMapper.pickled_problem)
+        pickled_problem = dumps(problem)
+        shm_name, nbytes = MPMapper._write_problem_to_shm(pickled_problem)
 
-        # Set the mapper to send problem_id/point/shared_pickled_problem value triples
         MPMapper.timestamps = []
 
         def mapper(points):
             try:
                 tstart = time.perf_counter_ns()
-                # args = ((MPMapper.problem_id, p, MPMapper.shared_pickled_problem, MPMapper.cpu_usage, MPMapper.lock) for p in points)
-                args = ((MPMapper.problem_id, p, MPMapper.shared_pickled_problem) for p in points)
-                result = MPMapper.pool.map(_MP_run_problem, args)
+                points_arr = np.asarray(points)
+                n_points = len(points_arr)
+
+                if n_points == 0:
+                    result = []
+                else:
+                    # Batch points into chunks proportional to worker count to amortize IPC overhead
+                    n_chunks = min(n_points, max(1, MPMapper.workers * 2))
+                    chunks = np.array_split(points_arr, n_chunks)
+                    tasks = [
+                        (MPMapper.problem_id, chunk, shm_name, nbytes)
+                        for chunk in chunks
+                    ]
+                    chunk_results = MPMapper.pool.map(_MP_run_chunk, tasks, chunksize=1)
+                    result = [val for batch in chunk_results for val in batch]
+
                 tstop = time.perf_counter_ns()
-                # print(f"map time {tstart} => {tstop}")
                 MPMapper.timestamps.append((tstart, tstop))
                 return result
             except KeyboardInterrupt:
                 MPMapper.stop_mapper()
+                raise
 
         return mapper
 
     @staticmethod
     def stop_mapper(mapper=None):
-        # print("stopping mapper")
-        # reset pool and manager
         if MPMapper.pool is not None:
             MPMapper.pool.terminate()
+            MPMapper.pool.join()
             MPMapper.pool = None
-            # Show cpu histogram
-            # print("== evaluation count per cpu ==")
-            # for k in range(MPMapper.num_cpus):
-            #    print(MPMapper.cpu_usage[k], end=" ")
-            # print()
+            MPMapper.workers = 0
             show_performance(MPMapper.timestamps)
-            MPMapper.manager.shutdown()
-            MPMapper.manager = None
-        # Don't reset problem id; it keeps count even when mapper is restarted.
-        ##MPMapper.problem_id = 0
+        MPMapper._cleanup_shm()
 
 
 def _TP_run_problem(problem_point_tuple):
