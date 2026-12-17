@@ -26,10 +26,10 @@ jobs:
           - { os: macos-15-intel }
 
     steps:
-       - uses: actions/checkout@v7
-         with:
-           ref: ${{ github.ref }}
-           fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
 
       - uses: conda-incubator/setup-miniconda@v4
         with:
