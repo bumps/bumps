@@ -26,10 +26,10 @@ jobs:
           - { os: macos-15-intel }
 
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.branch_name }}
-          fetch-depth: 0
+       - uses: actions/checkout@v7
+         with:
+           ref: ${{ github.ref }}
+           fetch-depth: 0
 
       - uses: conda-incubator/setup-miniconda@v4
         with:
@@ -116,7 +116,11 @@ jobs:
 
           DMG="artifacts/$FULL_PACKAGE_NAME.dmg"
           mkdir -p artifacts
-          hdiutil create $DMG -srcfolder "$BUILD_DIR" -ov -format UDZO
+          for attempt in 1 2 3; do
+            hdiutil create "$DMG" -srcfolder "$BUILD_DIR" -volname "$PRODUCT_NAME" -ov -format UDZO && break
+            echo "hdiutil create failed (attempt $attempt); retrying..."
+            sleep 5
+          done
           codesign -s "${DEVELOPER_IDENTITY}" $DMG
 
           # Clean up signing keys
