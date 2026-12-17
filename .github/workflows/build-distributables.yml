@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
 
 env:
-  branch_name: master
   PACKAGE_NAME: bumps
   PYTHON_VERSION: 3.12
 
