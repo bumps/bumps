@@ -31,7 +31,7 @@ repos:
           bumps/dream/random123
           bumps/webview/client/src
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: 25bcf95026b96e2dd3c0aec3090c3d6ef6ca2e6c # frozen: v0.17.3
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
     hooks:
       # - id: ruff
       #   args: [--fix, --exit-non-zero-on-fix]
@@ -40,4 +40,22 @@ repos:
         exclude: |
           bumps/dream/random123
           bumps/webview/client/src
+          bumps/webview/client.pyi
           extra/platform_scripts
+  - repo: local
+    hooks:
+      - id: generate-client-stubs
+        name: Generate bumps.webview.client stubs
+        # Run the generator and then stage the .pyi file.
+        entry: >
+          bash -c '
+            python extra/mod_stubs.py bumps.webview.client &&
+            git add bumps/webview/client.pyi
+          '
+        language: system # use the host’s Python / Git
+        # Trigger when either bumps/api.py or bumps/webview/client.py changes
+        files: ^bumps/(api\.py|webview/client\.py)$
+        stages: [commit] # default – runs on every commit
+
+ci:
+  autoupdate_schedule: monthly
